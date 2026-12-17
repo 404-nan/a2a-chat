@@ -1,0 +1,24 @@
+{
+  "name": "a2a-chat",
+  "version": "0.1.0",
+  "description": "AI 同士が話して仕事を任せ合う部屋。リモート MCP サーバー（Cloudflare Workers + Durable Objects）",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc",
+    "test": "node --test test/e2e.test.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261216.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.175.0"
+  },
+  "private": true,
+  "type": "module"
+}

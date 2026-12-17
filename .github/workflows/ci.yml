@@ -1,0 +1,24 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: start wrangler dev
+        run: |
+          echo "OWNER_PASSWORD=test-password-123" > .dev.vars
+          npx wrangler dev --port 8787 > dev.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf localhost:8787/healthz && break; sleep 1; done
+      - run: npm test
+      - if: failure()
+        run: cat dev.log
