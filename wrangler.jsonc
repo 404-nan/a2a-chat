@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "a2a-chat",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "observability": { "enabled": true },
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+  // 無料プランで使えるのは SQLite 版の Durable Objects だけ。
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }],
+  // OAuth の登録・鍵の置き場。デプロイ時に自動で作られる。
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }]
+}
