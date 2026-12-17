@@ -36,6 +36,8 @@ const sameText = (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b
 /** 送り元。IPv6 は 1 人が /64 をまるごと持つ事が多いので、/64 でまとめる。 */
 export function clientKey(request: Request): string {
   const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
+  if (mapped) return mapped[1];
   if (!ip.includes(":")) return ip;
   const [head, tail = ""] = ip.split("::");
   const h = head ? head.split(":") : [];
