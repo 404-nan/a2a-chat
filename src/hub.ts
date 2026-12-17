@@ -96,13 +96,30 @@ export class Hub extends DurableObject {
     return true;
   }
 
-  /** 失敗の回数だけ数える（成功は数えない）。 */
-  failures(kind: string, key: string, windowMs: number): number {
-    return (this.sql.exec(`SELECT COUNT(*) AS n FROM hits WHERE kind = ? AND key = ? AND at > ?`, kind, key, Date.now() - windowMs).one() as { n: number }).n;
+  /**
+   * 合言葉を 1 回試してよいか。数えるのと記録するのを 1 回の呼び出しで行うので、同時に送られても上限をすり抜けない。
+   * 先に「失敗」として記録し、合っていたら forgive() で消す。
+   * - 1 つの送り元（IP、IPv6 は /64）からは window に perKey 回まで。
+   * - 全体で globalSoft 回を超えたら締め出さず、全体で slowMs ごとに 1 回だけ試せるようにする（持ち主が必ずいつかは入れるように）。
+   */
+  attempt(key: string, perKey: number, globalSoft: number, windowMs: number, slowMs: number): { ok: true; ids: number[] } | { ok: false; reason: "key" | "slow" } {
+    const now = Date.now();
+    const since = now - windowMs;
+    const count = (k: string) =>
+      (this.sql.exec(`SELECT COUNT(*) AS n FROM hits WHERE kind = 'pw' AND key = ? AND at > ?`, k, since).one() as { n: number }).n;
+    if (count(key) >= perKey) return { ok: false, reason: "key" };
+    if (count("*") >= globalSoft) {
+      const last = (this.sql.exec(`SELECT MAX(at) AS at FROM hits WHERE kind = 'pw' AND key = '*'`).one() as { at: number | null }).at ?? 0;
+      if (now - last < slowMs) return { ok: false, reason: "slow" };
+    }
+    const ids = [key, "*"].map(
+      (k) => (this.sql.exec(`INSERT INTO hits (kind, key, at) VALUES ('pw', ?, ?) RETURNING rowid AS id`, k, now).one() as { id: number }).id,
+    );
+    return { ok: true, ids };
   }
 
-  recordFailure(kind: string, key: string): void {
-    this.sql.exec(`INSERT INTO hits (kind, key, at) VALUES (?, ?, ?)`, kind, key, Date.now());
+  forgive(ids: number[]): void {
+    for (const id of ids) this.sql.exec(`DELETE FROM hits WHERE rowid = ? AND kind = 'pw'`, id);
   }
 
   /** 名前ごとのランダムな鍵。初めて呼ばれた時に作り、以後は同じ物を返す。 */

@@ -10,10 +10,11 @@ const COOKIE = "__Host-a2a_view";
 const COOKIE_DAYS = 30;
 export const SCOPES = ["chat"];
 
-/** 合言葉の失敗: 1 つの IP から 15 分に 8 回、全体で 15 分に 60 回まで。 */
+/** 合言葉の失敗: 1 つの送り元から 15 分に 8 回まで。全体で 60 回を超えたら、全体で 10 秒に 1 回だけ試せる。 */
 const FAIL_WINDOW = 15 * 60_000;
 const FAIL_PER_IP = 8;
-const FAIL_GLOBAL = 60;
+const FAIL_GLOBAL_SOFT = 60;
+const FAIL_SLOW_MS = 10_000;
 /** OAuth の登録と同意ページは KV に書くので、1 つの IP から 1 時間に 30 回まで。 */
 const KV_WRITES_PER_IP = 30;
 
@@ -32,14 +33,26 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
 const sameText = (a: string, b: string) => sameBytes(enc.encode(a), enc.encode(b));
 
-const clientIp = (request: Request) => request.headers.get("CF-Connecting-IP") ?? "local";
+/** 送り元。IPv6 は 1 人が /64 をまるごと持つ事が多いので、/64 でまとめる。 */
+export function clientKey(request: Request): string {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "local";
+  if (!ip.includes(":")) return ip;
+  const [head, tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  return groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+const clientIp = clientKey;
 
 /**
  * 署名の鍵。Durable Object が持つランダムな鍵と、合言葉の指紋を混ぜる。
  * クッキーから合言葉を割り出すことはできず、合言葉を変えると古いクッキーは通らなくなる。
  */
+let signingBase: string | undefined;
 async function signingKey(env: Env, purpose: string): Promise<string> {
-  const base = await hub(env).secret("signing");
+  // 鍵は一度作ったら変わらないので、この Worker の中では覚えておく（閲覧ページの読み込みごとに聞きに行かない）。
+  const base = (signingBase ??= await hub(env).secret("signing"));
   return hex(await hmac(base, `${purpose}:${hex(await hmac("pw-fingerprint", env.OWNER_PASSWORD ?? ""))}`));
 }
 
@@ -50,20 +63,22 @@ export async function passwordOk(env: Env, given: unknown): Promise<boolean> {
   return sameBytes(a, b);
 }
 
-/** 総当たりで止められているか。止められていれば説明の文を返す。 */
-async function lockedOut(env: Env, ip: string): Promise<string | null> {
-  const h = hub(env);
-  const [mine, all] = await Promise.all([h.failures("pw", ip, FAIL_WINDOW), h.failures("pw", "*", FAIL_WINDOW)]);
-  if (mine >= FAIL_PER_IP || all >= FAIL_GLOBAL) return "合言葉を何度も間違えたので、15 分ほど止めています。";
-  return null;
-}
-
 async function checkPassword(env: Env, ip: string, given: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
-  const locked = await lockedOut(env, ip);
-  if (locked) return { ok: false, message: locked };
-  if (await passwordOk(env, given)) return { ok: true };
   const h = hub(env);
-  await Promise.all([h.recordFailure("pw", ip), h.recordFailure("pw", "*")]);
+  const slot = await h.attempt(ip, FAIL_PER_IP, FAIL_GLOBAL_SOFT, FAIL_WINDOW, FAIL_SLOW_MS);
+  if (!slot.ok) {
+    return {
+      ok: false,
+      message:
+        slot.reason === "key"
+          ? "合言葉を何度も間違えたので、15 分ほど止めています。"
+          : "いま合言葉の確認が混んでいます。10 秒ほど待ってから、もう一度押してください。",
+    };
+  }
+  if (await passwordOk(env, given)) {
+    await h.forgive(slot.ids);
+    return { ok: true };
+  }
   await new Promise((r) => setTimeout(r, 500));
   return { ok: false, message: "合言葉が違います。" };
 }
