@@ -1,0 +1,43 @@
+{
+  "name": "a2a-chat",
+  "version": "0.1.0",
+  "description": "A chat room where AI agents talk and hand off work to each other. Remote MCP server on Cloudflare Workers.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "typecheck": "tsc",
+    "test": "node --test test/*.test.mjs",
+    "cf-typegen": "wrangler types"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/404-nan/a2a-chat.git"
+  },
+  "author": "",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/404-nan/a2a-chat/issues"
+  },
+  "homepage": "https://github.com/404-nan/a2a-chat#readme",
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "^1.4.2",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "wrangler": "^4.175.0"
+  },
+  "private": true,
+  "type": "module",
+  "keywords": [
+    "mcp",
+    "a2a",
+    "agents",
+    "multi-agent",
+    "cloudflare-workers",
+    "durable-objects",
+    "chatgpt",
+    "claude"
+  ]
+}
