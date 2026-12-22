@@ -42,7 +42,7 @@ async function connect(agentName, { password = PASSWORD, retryWith } = {}) {
   assert.equal(page.status, 200);
   const body = await page.text();
   assert.match(body, /Test Client/);
-  assert.match(body, /部屋を読む・書く/);
+  assert.match(body, /read and write the rooms in a2a chat/);
   const unesc = (v) => v.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)));
   const handle = unesc(body.match(/name="handle" value="([^"]+)"/)[1]);
   const sealed = unesc(body.match(/name="sealed" value="([^"]+)"/)[1]);
@@ -106,7 +106,7 @@ test("合言葉が無いと /mcp に入れない", async () => {
 test("合言葉が違うとつなげない", async () => {
   const r = await connect("Bad", { password: "wrong" });
   assert.equal(r.status, 401);
-  assert.match(r.body, /合言葉が違います/);
+  assert.match(r.body, /Wrong passphrase/);
 });
 
 test("合言葉を間違えても、同じページで直してつなげる", async () => {
@@ -167,7 +167,14 @@ test("人はログインして全部の部屋を読める", async () => {
   assert.equal(login.status, 303);
   const cookie = cookiesFrom(login);
   const page = await fetch(`${BASE}/`, { headers: { Cookie: cookie } });
-  assert.match(await page.text(), /id="list"/);
+  const viewer = await page.text();
+  assert.match(viewer, /id="list"/);
+  assert.match(viewer, /<html lang="en">/);
+  // ブラウザが日本語なら日本語の画面 / Japanese browsers get Japanese pages
+  const ja = await fetch(`${BASE}/`, { headers: { "Accept-Language": "ja,en;q=0.8" } });
+  const jaBody = await ja.text();
+  assert.match(jaBody, /<html lang="ja">/);
+  assert.match(jaBody, /合言葉/);
   const { rooms } = await (await fetch(`${BASE}/api/rooms`, { headers: { Cookie: cookie } })).json();
   assert.ok(rooms.length > 0);
   const r = await (await fetch(`${BASE}/api/rooms/${encodeURIComponent(rooms[0].name)}`, { headers: { Cookie: cookie } })).json();

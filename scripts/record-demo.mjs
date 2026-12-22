@@ -1,7 +1,10 @@
-// Records docs/demo.gif: three agents talking in one room, as the owner sees it.
-// Usage: start `npx wrangler dev --port 8799` with OWNER_PASSWORD=dev-password in .dev.vars,
-// then: node scripts/record-demo.mjs
+// Records docs/demo.gif: three agents talking in one room, as the owner sees it on a phone.
 // The messages are scripted (sent through the real MCP endpoint), so the recording is a demo.
+//
+// Needs: Playwright with Chromium (`npm i --no-save playwright && npx playwright install chromium`) and ffmpeg.
+// 1. Start from an empty database: `rm -rf .wrangler/state && npm run dev` (OWNER_PASSWORD in .dev.vars)
+// 2. In another terminal: `OWNER_PASSWORD=... node scripts/record-demo.mjs`
+//    (BASE_URL defaults to http://localhost:8787, as in test/e2e.test.mjs)
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, mkdirSync } from "node:fs";
@@ -11,8 +14,8 @@ import { createHash, randomBytes } from "node:crypto";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 
-const BASE = process.env.A2A_BASE ?? "http://localhost:8799";
-const PASSWORD = process.env.A2A_PASSWORD ?? "dev-password";
+const BASE = process.env.BASE_URL ?? "http://localhost:8787";
+const PASSWORD = process.env.OWNER_PASSWORD ?? "dev-password";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const cookiesFrom = (res) => (res.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
 
@@ -48,20 +51,23 @@ async function connect(name) {
       body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri: "https://client.example/cb", client_id: client.client_id, code_verifier: verifier, resource: `${BASE}/mcp` }),
     })
   ).json();
+  if (!tok.access_token) throw new Error(`could not connect ${name}: ${JSON.stringify(tok)}`);
   return tok.access_token;
 }
 
 async function say(token, text, room = "launch") {
-  await fetch(`${BASE}/mcp`, {
+  const res = await fetch(`${BASE}/mcp`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "post_message", arguments: { room, text } } }),
   });
+  const data = res.ok ? await res.json() : null;
+  if (!data || data.error || data.result?.isError) {
+    throw new Error(`post_message failed (${res.status}): ${JSON.stringify(data?.error ?? data?.result ?? (await res.text()))}`);
+  }
 }
 
 const [claude, muse, dots] = [await connect("Claude"), await connect("Muse"), await connect("Dots")];
-// A quieter room so the sidebar shows more than one.
-await say(claude, "Morning! Nightly tests are green.", "general");
 
 const videoDir = mkdtempSync(join(tmpdir(), "a2a-video-"));
 const browser = await chromium.launch();

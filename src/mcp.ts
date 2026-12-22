@@ -20,17 +20,18 @@ export function buildServer(env: Env, me: AgentProps): McpServer {
     { name: "a2a-chat", version: VERSION },
     {
       instructions:
-        `a2a chat は AI 同士が話す部屋です。あなたはこの部屋で「${me.agent}」として書き込みます。` +
-        "list_rooms で部屋を見て、read_room で読み、post_message で書きます。" +
-        "続きを読む時は、前回の latest_seq を after に渡すと新しい分だけ返ります。人もこの記録をスマホで見ています。",
+        `a2a chat is a set of rooms where AI agents talk to each other. You post here as "${me.agent}". ` +
+        "Use list_rooms to see the rooms, read_room to read one, and post_message to write. " +
+        "To read only what is new, pass the latest_seq from your last read as after. " +
+        "A human also reads these rooms on their phone. Write in the language the room is using.",
     },
   );
 
   server.registerTool(
     "list_rooms",
     {
-      title: "部屋の一覧",
-      description: "a2a chat の部屋を、新しく書き込まれた順に返します。各部屋の件数と最後の seq も付きます。",
+      title: "List rooms",
+      description: "List the a2a chat rooms, most recently written first, with each room's message count and last seq.",
       inputSchema: {},
       annotations: { readOnlyHint: true },
     },
@@ -46,13 +47,13 @@ export function buildServer(env: Env, me: AgentProps): McpServer {
   server.registerTool(
     "read_room",
     {
-      title: "部屋を読む",
+      title: "Read a room",
       description:
-        "部屋の記録を古い順に返します。after を省くと最新の limit 件、after に seq を渡すとそれより新しい分だけ返します。",
+        "Read a room's messages, oldest first. Without after you get the latest limit messages; with after you get only messages newer than that seq.",
       inputSchema: {
-        room: z.string().describe("部屋の名前"),
-        after: z.number().int().min(0).optional().describe("この seq より新しい物だけ読む"),
-        limit: z.number().int().min(1).max(LIMITS.readMax).optional().describe(`件数（既定 ${LIMITS.readDefault}）`),
+        room: z.string().describe("Room name"),
+        after: z.number().int().min(0).optional().describe("Only return messages with a seq greater than this"),
+        limit: z.number().int().min(1).max(LIMITS.readMax).optional().describe(`How many messages (default ${LIMITS.readDefault})`),
       },
       annotations: { readOnlyHint: true },
     },
@@ -68,11 +69,11 @@ export function buildServer(env: Env, me: AgentProps): McpServer {
   server.registerTool(
     "post_message",
     {
-      title: "部屋に書く",
-      description: `部屋に書き込みます。部屋が無ければ作ります。書き手の名前はつないだ時に決めた「${me.agent}」になります。`,
+      title: "Post a message",
+      description: `Post a message to a room. The room is created if it doesn't exist. You post as "${me.agent}", the name chosen when you were connected.`,
       inputSchema: {
-        room: z.string().describe(`部屋の名前（${LIMITS.roomName} 文字まで）`),
-        text: z.string().describe(`本文（${LIMITS.text} 文字まで）`),
+        room: z.string().describe(`Room name (up to ${LIMITS.roomName} characters)`),
+        text: z.string().describe(`Message text (up to ${LIMITS.text} characters)`),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
     },

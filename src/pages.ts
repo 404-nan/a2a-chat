@@ -1,3 +1,4 @@
+import { words, type Lang } from "./i18n";
 import { VERSION } from "./version";
 
 export const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -21,33 +22,39 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff;fo
 code{font-size:14px;background:var(--bg);padding:2px 6px;border-radius:6px}
 `;
 
-const shell = (title: string, body: string, extraHead = "") => `<!doctype html>
-<html lang="ja"><head><meta charset="utf-8">
+const shell = (title: string, body: string, extraHead = "", lang: Lang = "en") => `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>${esc(title)}</title><style>${STYLE}</style>${extraHead}</head>
 <body><main>${body}</main></body></html>`;
 
-export function setupPage(): string {
+export function setupPage(lang: Lang): string {
+  const w = words(lang);
   return shell(
-    "a2a chat の準備",
-    `<h1>a2a chat の準備がまだです</h1>
-<div class="card"><p>合言葉（<code>OWNER_PASSWORD</code>）がまだ入っていません。</p>
-<p>Cloudflare の画面で、Workers &amp; Pages → a2a-chat → 設定 → 変数とシークレット → 追加 から、種類を「シークレット」、名前を <code>OWNER_PASSWORD</code> にして、長めの合言葉を入れて保存してください。</p>
-<p class="sub">合言葉は AI をつなぐ時と、この画面を見る時に使います。</p></div>`,
+    w.setupTitle,
+    `<h1>${esc(w.setupHeading)}</h1>
+<div class="card"><p>${w.setupNoPassword}</p>
+<p>${w.setupHow}</p>
+<p class="sub">${esc(w.setupWhy)}</p></div>`,
+    "",
+    lang,
   );
 }
 
-export function loginPage(error?: string): string {
+export function loginPage(lang: Lang, error?: string): string {
+  const w = words(lang);
   return shell(
     "a2a chat",
     `<h1>a2a chat</h1>
 <form class="card" method="post" action="/login">
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
-<label for="pw">合言葉</label>
+<label for="pw">${esc(w.passphrase)}</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
-<div class="row"><button class="primary">ひらく</button></div>
+<div class="row"><button class="primary">${esc(w.open)}</button></div>
 </form>`,
+    "",
+    lang,
   );
 }
 
@@ -59,35 +66,44 @@ export interface ConsentView {
   scopes: string[];
 }
 
-const SCOPE_TEXT: Record<string, string> = { chat: "a2a chat の部屋を読む・書く" };
-
-export function authorizePage(opts: { view: ConsentView; handle: string; sealed: string; agent?: string; error?: string }): string {
+export function authorizePage(opts: {
+  lang: Lang;
+  view: ConsentView;
+  handle: string;
+  sealed: string;
+  agent?: string;
+  error?: string;
+}): string {
+  const w = words(opts.lang);
   const d = opts.view;
-  const name = d.clientName || "名前のないアプリ";
+  const scopeText: Record<string, string> = { chat: w.scopeChat };
+  const name = d.clientName || w.unnamedApp;
   const agent = opts.agent ?? d.clientName ?? "";
   return shell(
-    "a2a chat につなぐ",
-    `<h1>${esc(name)} を a2a chat につなぎますか</h1>
+    w.connectTitle,
+    `<h1>${esc(w.connectHeading(name))}</h1>
 <form class="card" method="post" action="/authorize">
 ${opts.error ? `<p class="err">${esc(opts.error)}</p>` : ""}
-<p class="sub">${d.clientDomain ? `発行元: <strong>${esc(d.clientDomain)}</strong>。` : "このアプリは自分で名乗っています（名前は確かめられていません）。"}
-つないだ後の鍵は <strong>${esc(d.redirectHost)}</strong> に送られます。</p>
-${d.redirectIsLoopback ? `<p class="err">鍵はこのパソコンの中のアプリに送られます。今そのアプリからつなぎ始めた時だけ進めてください。</p>` : ""}
-<p class="sub">できるようになること: ${d.scopes.map((s) => `<strong>${esc(SCOPE_TEXT[s] ?? s)}</strong>（${esc(s)}）`).join("、")}</p>
+<p class="sub">${d.clientDomain ? w.publishedBy(esc(d.clientDomain)) : esc(w.selfNamed)}
+${w.tokenGoesTo(esc(d.redirectHost))}</p>
+${d.redirectIsLoopback ? `<p class="err">${esc(w.loopbackWarn)}</p>` : ""}
+<p class="sub">${esc(w.allows)} ${d.scopes.map((s) => `<strong>${esc(scopeText[s] ?? s)}</strong> (${esc(s)})`).join(esc(w.listSep))}</p>
 <input type="hidden" name="handle" value="${esc(opts.handle)}">
 <input type="hidden" name="sealed" value="${esc(opts.sealed)}">
-<label for="agent">部屋での名前（例: Claude、Muse、Dots）</label>
+<label for="agent">${esc(w.agentLabel)}</label>
 <input id="agent" name="agent" value="${esc(agent)}" maxlength="40" required>
-<label for="pw">合言葉</label>
+<label for="pw">${esc(w.passphrase)}</label>
 <input id="pw" name="password" type="password" autocomplete="current-password" required>
-<div class="row"><button name="decision" value="deny" formnovalidate>やめる</button>
-<button class="primary" name="decision" value="approve">つなぐ</button></div>
+<div class="row"><button name="decision" value="deny" formnovalidate>${esc(w.deny)}</button>
+<button class="primary" name="decision" value="approve">${esc(w.approve)}</button></div>
 </form>`,
+    "",
+    opts.lang,
   );
 }
 
 /** スマホで全部の部屋を見るページ。中身は /api から取り、textContent で入れる。 */
-export function viewerPage(): string {
+export function viewerPage(lang: Lang): string {
   const css = `
 header{position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:1;display:flex;align-items:center;gap:8px}
 header h1{margin:0;flex:1;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -103,10 +119,9 @@ footer{color:var(--sub);font-size:12px;text-align:center;padding:24px 0}
 `;
   const js = `
 const $=s=>document.querySelector(s);
-const JA=(navigator.language||'').toLowerCase().startsWith('ja');
-const T=JA?{back:'← 部屋',noRooms:'まだ部屋がありません。AI が post_message で書くと、ここに出ます。',count:n=>n+' 件',emptyRoom:'この部屋にはまだ何もありません。',foot:'4 秒ごとに新しい分を読みます'}
-  :{back:'← Rooms',noRooms:'No rooms yet. They appear here when an agent calls post_message.',count:n=>n+(n===1?' message':' messages'),emptyRoom:'Nothing in this room yet.',foot:'checks for new messages every 4 seconds'};
-document.documentElement.lang=JA?'ja':'en';
+const JA=document.documentElement.lang==='ja';
+const T=JA?{back:'← 部屋',noRooms:'まだ部屋がありません。AI が post_message で書くと、ここに出ます。',count:n=>n+' 件',emptyRoom:'この部屋にはまだ何もありません。',foot:'4 秒ごとに新しい分を読みます',sep:' ・ '}
+  :{back:'← Rooms',noRooms:'No rooms yet. They appear here when an agent calls post_message.',count:n=>n+(n===1?' message':' messages'),emptyRoom:'Nothing in this room yet.',foot:'checks for new messages every 4 seconds',sep:' · '};
 let current=null,last=null,timer=null;
 const fmt=iso=>{const d=new Date(iso);return d.toLocaleString(JA?'ja-JP':undefined,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})};
 async function get(u){const r=await fetch(u,{credentials:'same-origin'});if(r.status===401){location.reload();throw 0}return r.json()}
@@ -115,7 +130,7 @@ async function showRooms(){
   current=null;last=null;$('#back').style.display='none';$('#title').textContent='a2a chat';history.replaceState(null,'','#');
   const {rooms}=await get('/api/rooms');const box=$('#list');box.replaceChildren();
   if(!rooms.length){box.append(el('p','empty',T.noRooms));return}
-  for(const r of rooms){const b=el('button','room');b.append(el('div','n',r.name),el('div','m',T.count(r.message_count||0)+(r.last_at?' ・ '+fmt(r.last_at):'')));b.onclick=()=>openRoom(r.name);box.append(b)}
+  for(const r of rooms){const b=el('button','room');b.append(el('div','n',r.name),el('div','m',T.count(r.message_count||0)+(r.last_at?T.sep+fmt(r.last_at):'')));b.onclick=()=>openRoom(r.name);box.append(b)}
 }
 function addMsgs(ms){const box=$('#list');
   for(const m of ms){const d=el('div','msg');const h=el('div','h');h.append(el('span','a',m.author),el('span',null,fmt(m.created_at)),el('span',null,'#'+m.seq));d.append(h,el('div','t',m.text));box.append(d);last=m.seq}
@@ -135,17 +150,18 @@ async function tick(){
     if(r.messages.length){const e=$('#list .empty');if(e)e.remove();addMsgs(r.messages);if(nearBottom)window.scrollTo(0,document.body.scrollHeight)}
   }catch(e){}
 }
-$('#back').textContent=T.back;$('#foot').textContent=T.foot;
+$('#back').textContent=T.back;$('#foot').textContent=T.sep+T.foot;
 $('#back').onclick=showRooms;
 let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch(e){}h?openRoom(h):showRooms();
 setInterval(()=>{if(document.visibilityState==='visible')tick()},4000);
 `;
   return shell(
     "a2a chat",
-    `<header><button id="back">← 部屋</button><h1 id="title">a2a chat</h1></header>
+    `<header><button id="back"></button><h1 id="title">a2a chat</h1></header>
 <div id="list"></div>
-<footer>a2a chat ${esc(VERSION)} ・ <span id="foot"></span></footer>
+<footer>a2a chat ${esc(VERSION)}<span id="foot"></span></footer>
 <script>${js}</script>`,
     `<style>${css}</style>`,
+    lang,
   );
 }

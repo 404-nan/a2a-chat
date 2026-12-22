@@ -30,12 +30,12 @@ export class HubError extends Error {}
 
 /** 前後の空白を落とし、制御文字を含む名前を断る。 */
 export function cleanRoomName(raw: unknown): string {
-  if (typeof raw !== "string") throw new HubError("room は文字列で指定してください");
+  if (typeof raw !== "string") throw new HubError("room must be a string");
   const name = raw.trim().replace(/\s+/g, " ");
-  if (name.length === 0) throw new HubError("room が空です");
-  if (name.length > LIMITS.roomName) throw new HubError(`room は ${LIMITS.roomName} 文字までです`);
+  if (name.length === 0) throw new HubError("room is empty");
+  if (name.length > LIMITS.roomName) throw new HubError(`room must be at most ${LIMITS.roomName} characters`);
   // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f]/.test(name)) throw new HubError("room に制御文字は使えません");
+  if (/[\u0000-\u001f\u007f]/.test(name)) throw new HubError("room must not contain control characters");
   return name;
 }
 
@@ -159,10 +159,10 @@ export class Hub extends DurableObject {
   post(rawRoom: string, rawAuthor: string, rawText: string): Message {
     const room = cleanRoomName(rawRoom);
     const author = String(rawAuthor ?? "").trim().slice(0, LIMITS.author) || "unknown";
-    if (typeof rawText !== "string") throw new HubError("text は文字列で指定してください");
+    if (typeof rawText !== "string") throw new HubError("text must be a string");
     const text = rawText.replace(/\s+$/, "");
-    if (text.trim().length === 0) throw new HubError("text が空です");
-    if (text.length > LIMITS.text) throw new HubError(`text は ${LIMITS.text} 文字までです`);
+    if (text.trim().length === 0) throw new HubError("text is empty");
+    if (text.length > LIMITS.text) throw new HubError(`text must be at most ${LIMITS.text} characters`);
     const now = new Date().toISOString();
     this.sql.exec(`INSERT OR IGNORE INTO rooms (name, created_at, created_by) VALUES (?, ?, ?)`, room, now, author);
     const row = this.sql
