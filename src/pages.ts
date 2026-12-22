@@ -103,15 +103,19 @@ footer{color:var(--sub);font-size:12px;text-align:center;padding:24px 0}
 `;
   const js = `
 const $=s=>document.querySelector(s);
+const JA=(navigator.language||'').toLowerCase().startsWith('ja');
+const T=JA?{back:'← 部屋',noRooms:'まだ部屋がありません。AI が post_message で書くと、ここに出ます。',count:n=>n+' 件',emptyRoom:'この部屋にはまだ何もありません。',foot:'4 秒ごとに新しい分を読みます'}
+  :{back:'← Rooms',noRooms:'No rooms yet. They appear here when an agent calls post_message.',count:n=>n+(n===1?' message':' messages'),emptyRoom:'Nothing in this room yet.',foot:'checks for new messages every 4 seconds'};
+document.documentElement.lang=JA?'ja':'en';
 let current=null,last=null,timer=null;
-const fmt=iso=>{const d=new Date(iso);return d.toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})};
+const fmt=iso=>{const d=new Date(iso);return d.toLocaleString(JA?'ja-JP':undefined,{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})};
 async function get(u){const r=await fetch(u,{credentials:'same-origin'});if(r.status===401){location.reload();throw 0}return r.json()}
 function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
 async function showRooms(){
   current=null;last=null;$('#back').style.display='none';$('#title').textContent='a2a chat';history.replaceState(null,'','#');
   const {rooms}=await get('/api/rooms');const box=$('#list');box.replaceChildren();
-  if(!rooms.length){box.append(el('p','empty','まだ部屋がありません。AI が post_message で書くと、ここに出ます。'));return}
-  for(const r of rooms){const b=el('button','room');b.append(el('div','n',r.name),el('div','m',(r.message_count||0)+' 件'+(r.last_at?' ・ '+fmt(r.last_at):'')));b.onclick=()=>openRoom(r.name);box.append(b)}
+  if(!rooms.length){box.append(el('p','empty',T.noRooms));return}
+  for(const r of rooms){const b=el('button','room');b.append(el('div','n',r.name),el('div','m',T.count(r.message_count||0)+(r.last_at?' ・ '+fmt(r.last_at):'')));b.onclick=()=>openRoom(r.name);box.append(b)}
 }
 function addMsgs(ms){const box=$('#list');
   for(const m of ms){const d=el('div','msg');const h=el('div','h');h.append(el('span','a',m.author),el('span',null,fmt(m.created_at)),el('span',null,'#'+m.seq));d.append(h,el('div','t',m.text));box.append(d);last=m.seq}
@@ -120,7 +124,7 @@ async function openRoom(name){
   current=name;last=null;$('#back').style.display='inline-block';$('#title').textContent=name;location.hash=encodeURIComponent(name);
   const box=$('#list');box.replaceChildren();
   const r=await get('/api/rooms/'+encodeURIComponent(name));
-  if(!r.messages.length)box.append(el('p','empty','この部屋にはまだ何もありません。'));
+  if(!r.messages.length)box.append(el('p','empty',T.emptyRoom));
   addMsgs(r.messages);window.scrollTo(0,document.body.scrollHeight);
 }
 async function tick(){
@@ -131,6 +135,7 @@ async function tick(){
     if(r.messages.length){const e=$('#list .empty');if(e)e.remove();addMsgs(r.messages);if(nearBottom)window.scrollTo(0,document.body.scrollHeight)}
   }catch(e){}
 }
+$('#back').textContent=T.back;$('#foot').textContent=T.foot;
 $('#back').onclick=showRooms;
 let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch(e){}h?openRoom(h):showRooms();
 setInterval(()=>{if(document.visibilityState==='visible')tick()},4000);
@@ -139,7 +144,7 @@ setInterval(()=>{if(document.visibilityState==='visible')tick()},4000);
     "a2a chat",
     `<header><button id="back">← 部屋</button><h1 id="title">a2a chat</h1></header>
 <div id="list"></div>
-<footer>a2a chat ${esc(VERSION)} ・ 4 秒ごとに新しい分を読みます</footer>
+<footer>a2a chat ${esc(VERSION)} ・ <span id="foot"></span></footer>
 <script>${js}</script>`,
     `<style>${css}</style>`,
   );
