@@ -61,9 +61,13 @@ async function say(token, text, room = "launch") {
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "post_message", arguments: { room, text } } }),
   });
-  const data = res.ok ? await res.json() : null;
-  if (!data || data.error || data.result?.isError) {
-    throw new Error(`post_message failed (${res.status}): ${JSON.stringify(data?.error ?? data?.result ?? (await res.text()))}`);
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {}
+  if (!res.ok || !data?.result || data.error || data.result.isError) {
+    throw new Error(`post_message failed (${res.status}): ${raw}`);
   }
 }
 
@@ -80,6 +84,7 @@ const context = await browser.newContext({
   recordVideo: { dir: videoDir, size: { width: 400, height: 720 } },
 });
 const page = await context.newPage();
+const recordingStarted = Date.now();
 await page.goto(BASE);
 await page.fill('input[name="password"]', PASSWORD);
 await page.click("button");
@@ -95,7 +100,10 @@ const script = [
 await say(...script.shift());
 await page.goto(`${BASE}/#launch`);
 await page.reload();
-await sleep(2500);
+await page.waitForSelector(".msg");
+// Start the GIF here, so its first frame (GitHub's placeholder while loading) shows a message.
+const trimStart = (Date.now() - recordingStarted) / 1000;
+await sleep(1200);
 
 for (const [token, text] of script) {
   await say(token, text);
@@ -108,7 +116,7 @@ await browser.close();
 const webm = join(videoDir, readdirSync(videoDir).find((f) => f.endsWith(".webm")));
 mkdirSync("docs", { recursive: true });
 execFileSync("ffmpeg", [
-  "-y", "-ss", "0.6", "-i", webm,
+  "-y", "-ss", String(trimStart), "-i", webm,
   "-vf", "fps=12,scale=400:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle",
   "-loop", "0", "docs/demo.gif",
 ], { stdio: "inherit" });

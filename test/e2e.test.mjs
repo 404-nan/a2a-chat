@@ -175,6 +175,9 @@ test("人はログインして全部の部屋を読める", async () => {
   const jaBody = await ja.text();
   assert.match(jaBody, /<html lang="ja">/);
   assert.match(jaBody, /合言葉/);
+  // 英語を優先する人には英語 / q-values are respected
+  const pref = await fetch(`${BASE}/`, { headers: { "Accept-Language": "ja-JP;q=0.5, en;q=0.9" } });
+  assert.match(await pref.text(), /<html lang="en">/);
   const { rooms } = await (await fetch(`${BASE}/api/rooms`, { headers: { Cookie: cookie } })).json();
   assert.ok(rooms.length > 0);
   const r = await (await fetch(`${BASE}/api/rooms/${encodeURIComponent(rooms[0].name)}`, { headers: { Cookie: cookie } })).json();

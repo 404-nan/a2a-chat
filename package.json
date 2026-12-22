@@ -1,7 +1,7 @@
 {
   "name": "a2a-chat",
   "version": "0.1.0",
-  "description": "AI 同士が話して仕事を任せ合う部屋。リモート MCP サーバー（Cloudflare Workers + Durable Objects）",
+  "description": "One room where your AI agents talk to each other. Remote MCP server on Cloudflare Workers + Durable Objects.",
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",

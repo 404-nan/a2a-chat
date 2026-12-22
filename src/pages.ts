@@ -34,8 +34,8 @@ export function setupPage(lang: Lang): string {
   return shell(
     w.setupTitle,
     `<h1>${esc(w.setupHeading)}</h1>
-<div class="card"><p>${w.setupNoPassword}</p>
-<p>${w.setupHow}</p>
+<div class="card"><p>${w.setupNoPasswordHtml}</p>
+<p>${w.setupHowHtml}</p>
 <p class="sub">${esc(w.setupWhy)}</p></div>`,
     "",
     lang,
@@ -84,8 +84,8 @@ export function authorizePage(opts: {
     `<h1>${esc(w.connectHeading(name))}</h1>
 <form class="card" method="post" action="/authorize">
 ${opts.error ? `<p class="err">${esc(opts.error)}</p>` : ""}
-<p class="sub">${d.clientDomain ? w.publishedBy(esc(d.clientDomain)) : esc(w.selfNamed)}
-${w.tokenGoesTo(esc(d.redirectHost))}</p>
+<p class="sub">${d.clientDomain ? w.publishedByHtml(d.clientDomain) : esc(w.selfNamed)}
+${w.tokenGoesToHtml(d.redirectHost)}</p>
 ${d.redirectIsLoopback ? `<p class="err">${esc(w.loopbackWarn)}</p>` : ""}
 <p class="sub">${esc(w.allows)} ${d.scopes.map((s) => `<strong>${esc(scopeText[s] ?? s)}</strong> (${esc(s)})`).join(esc(w.listSep))}</p>
 <input type="hidden" name="handle" value="${esc(opts.handle)}">
