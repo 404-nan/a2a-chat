@@ -1,3 +1,6 @@
+# The Deploy to Cloudflare button asks for every name listed here.
 # Cloudflare の「Deploy to Cloudflare」ボタンは、ここに並んだ名前をデプロイ時に聞きます。
+#
+# Passphrase for connecting an AI and opening the viewer. Make it long.
 # AI をつなぐ時と、スマホで記録を見る時に使う合言葉。長めにしてください。
 OWNER_PASSWORD=

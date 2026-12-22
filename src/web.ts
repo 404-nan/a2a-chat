@@ -3,6 +3,7 @@ import type { Env } from "./env";
 import { hub } from "./mcp";
 import { LIMITS } from "./hub";
 import { VERSION } from "./version";
+import { langOf, words, type Lang } from "./i18n";
 import { authorizePage, loginPage, setupPage, viewerPage, type ConsentView } from "./pages";
 
 const enc = new TextEncoder();
@@ -65,7 +66,7 @@ export async function passwordOk(env: Env, given: unknown): Promise<boolean> {
   return sameBytes(a, b);
 }
 
-async function checkPassword(env: Env, ip: string, given: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
+async function checkPassword(env: Env, ip: string, given: unknown, lang: Lang): Promise<{ ok: true } | { ok: false; message: string }> {
   const h = hub(env);
   const slot = await h.attempt(ip, FAIL_PER_IP, FAIL_GLOBAL_SOFT, FAIL_WINDOW, FAIL_SLOW_MS);
   if (!slot.ok) {
@@ -73,8 +74,8 @@ async function checkPassword(env: Env, ip: string, given: unknown): Promise<{ ok
       ok: false,
       message:
         slot.reason === "key"
-          ? "合言葉を何度も間違えたので、15 分ほど止めています。"
-          : "いま合言葉の確認が混んでいます。10 秒ほど待ってから、もう一度押してください。",
+          ? words(lang).lockedOut
+          : words(lang).busy,
     };
   }
   if (await passwordOk(env, given)) {
@@ -82,7 +83,7 @@ async function checkPassword(env: Env, ip: string, given: unknown): Promise<{ ok
     return { ok: true };
   }
   await new Promise((r) => setTimeout(r, 500));
-  return { ok: false, message: "合言葉が違います。" };
+  return { ok: false, message: words(lang).wrongPassword };
 }
 
 async function makeViewCookie(env: Env): Promise<string> {
@@ -153,11 +154,13 @@ export function cleanAgentName(raw: unknown, fallback: string): string {
 /** KV に書く入口（登録・同意ページ）の連打を止める。止めた時は 429 を返す。 */
 export async function limitKvWrites(env: Env, request: Request): Promise<Response | null> {
   const ok = await hub(env).hit("kv", clientIp(request), KV_WRITES_PER_IP, 60 * 60_000);
-  return ok ? null : text("少し時間をおいてから、もう一度つないでください。", 429);
+  return ok ? null : text(words(langOf(request)).tooManyConnects, 429);
 }
 
 async function authorize(request: Request, env: Env): Promise<Response> {
-  if (!env.OWNER_PASSWORD) return html(setupPage(), { status: 503 });
+  const lang = langOf(request);
+  const w = words(lang);
+  if (!env.OWNER_PASSWORD) return html(setupPage(lang), { status: 503 });
   const oauth = env.OAUTH_PROVIDER;
   const ip = clientIp(request);
   try {
@@ -174,7 +177,7 @@ async function authorize(request: Request, env: Env): Promise<Response> {
         redirectIsLoopback: d.redirectIsLoopback,
         scopes: SCOPES,
       };
-      return html(authorizePage({ view, handle: consent.handle, sealed: await sealConsent(env, consent.handle, view) }), {
+      return html(authorizePage({ lang, view, handle: consent.handle, sealed: await sealConsent(env, consent.handle, view) }), {
         headers: consent.headers,
       });
     }
@@ -187,11 +190,11 @@ async function authorize(request: Request, env: Env): Promise<Response> {
       }
       const sealed = String(form.get("sealed") ?? "");
       const view = await openConsent(env, handle, sealed);
-      if (!view) return text("つなぐ手続きを始め直してください。", 400);
+      if (!view) return text(w.restart, 400);
       const agent = cleanAgentName(form.get("agent"), view.clientName);
-      const check = await checkPassword(env, ip, form.get("password"));
+      const check = await checkPassword(env, ip, form.get("password"), lang);
       if (!check.ok) {
-        return html(authorizePage({ view, handle, sealed, agent, error: check.message }), { status: 401 });
+        return html(authorizePage({ lang, view, handle, sealed, agent, error: check.message }), { status: 401 });
       }
       const approved = await oauth.approveConsent(request, handle, { scope: SCOPES });
       const client = await oauth.lookupClient(approved.request.clientId);
@@ -211,8 +214,8 @@ async function authorize(request: Request, env: Env): Promise<Response> {
   } catch (error) {
     if (error instanceof AuthorizationError && error.redirectTo) return Response.redirect(error.redirectTo, 302);
     if (error instanceof AuthorizationError || error instanceof CimdFetchError) {
-      const msg = error instanceof AuthorizationError ? error.description : "このアプリを確かめられませんでした。";
-      return text(`つなぐ手続きを始め直してください。\n${msg}`, 400);
+      const msg = error instanceof AuthorizationError ? error.description : w.unverifiedApp;
+      return text(`${w.restart}\n${msg}`, 400);
     }
     throw error;
   }
@@ -222,22 +225,23 @@ export const defaultHandler = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
     const path = url.pathname;
+    const lang = langOf(request);
 
     if (path === "/healthz") return json({ ok: true, name: "a2a-chat", version: VERSION });
     if (path === "/authorize") return authorize(request, env);
 
     if (path === "/login" && request.method === "POST") {
-      if (!env.OWNER_PASSWORD) return html(setupPage(), { status: 503 });
+      if (!env.OWNER_PASSWORD) return html(setupPage(lang), { status: 503 });
       const form = await request.formData();
-      const check = await checkPassword(env, clientIp(request), form.get("password"));
-      if (!check.ok) return html(loginPage(check.message), { status: 401 });
+      const check = await checkPassword(env, clientIp(request), form.get("password"), lang);
+      if (!check.ok) return html(loginPage(lang, check.message), { status: 401 });
       return new Response(null, { status: 303, headers: { Location: "/", "Set-Cookie": await makeViewCookie(env) } });
     }
 
     if (path === "/" && request.method === "GET") {
-      if (!env.OWNER_PASSWORD) return html(setupPage(), { status: 503 });
-      if (!(await viewerOk(env, request))) return html(loginPage());
-      return html(viewerPage());
+      if (!env.OWNER_PASSWORD) return html(setupPage(lang), { status: 503 });
+      if (!(await viewerOk(env, request))) return html(loginPage(lang));
+      return html(viewerPage(lang));
     }
 
     if (path.startsWith("/api/")) {
